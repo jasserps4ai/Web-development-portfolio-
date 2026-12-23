@@ -1,0 +1,406 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Security Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        (request.auth.token.email is string && request.auth.token.email.lower() == 'jasserhacker2@gmail.com') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts == request.time;
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidUserProfile(d) {
+      return d.keys().hasAll(['uid', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['uid', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && isValidId(d.uid)
+        && d.displayName is string && d.displayName.size() >= 1 && d.displayName.size() <= 80
+        && d.role in ['customer', 'staff', 'admin']
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidPrivateInfo(d) {
+      return d.keys().hasAll(['uid', 'email', 'updatedAt'])
+        && d.keys().hasOnly(['uid', 'email', 'phone', 'address', 'updatedAt'])
+        && isValidId(d.uid)
+        && d.email is string && d.email.size() >= 3 && d.email.size() <= 160
+        && (!('phone' in d) || (d.phone is string && d.phone.size() <= 32))
+        && (!('address' in d) || (d.address is string && d.address.size() <= 240))
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidProduct(d) {
+      return d.keys().hasAll(['id', 'name', 'category', 'priceCents', 'stock', 'summary', 'featured', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['id', 'name', 'category', 'priceCents', 'stock', 'summary', 'specs', 'imageUrl', 'featured', 'createdAt', 'updatedAt'])
+        && isValidId(d.id)
+        && d.name is string && d.name.size() >= 2 && d.name.size() <= 100
+        && d.category in ['Compute', 'Optics', 'Audio', 'Power', 'Wearables']
+        && d.priceCents is int && d.priceCents >= 100 && d.priceCents <= 10000000
+        && d.stock is int && d.stock >= 0 && d.stock <= 10000
+        && d.summary is string && d.summary.size() >= 4 && d.summary.size() <= 400
+        && (!('specs' in d) || (d.specs is list && d.specs.size() <= 10 && (d.specs.size() == 0 || d.specs[0] is string)))
+        && (!('imageUrl' in d) || (d.imageUrl is string && d.imageUrl.size() <= 300))
+        && d.featured is bool
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidOrder(d) {
+      return d.keys().hasAll(['app', 'ownerId', 'itemCount', 'itemsSummary', 'subtotalCents', 'taxCents', 'shippingCents', 'totalCents', 'status', 'paymentMode', 'verificationHash', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['app', 'ownerId', 'itemCount', 'itemsSummary', 'subtotalCents', 'taxCents', 'shippingCents', 'totalCents', 'status', 'paymentMode', 'notes', 'verificationHash', 'createdAt', 'updatedAt'])
+        && d.app in ['electrova', 'bite']
+        && isValidId(d.ownerId)
+        && d.itemCount is int && d.itemCount >= 1 && d.itemCount <= 200
+        && d.itemsSummary is string && d.itemsSummary.size() >= 2 && d.itemsSummary.size() <= 600
+        && d.subtotalCents is int && d.subtotalCents >= 100
+        && d.taxCents is int && d.taxCents >= 0
+        && d.shippingCents is int && d.shippingCents >= 0
+        && d.totalCents is int && d.totalCents == d.subtotalCents + d.taxCents + d.shippingCents
+        && d.status in ['pending', 'confirmed', 'preparing', 'shipped', 'delivered', 'cancelled']
+        && d.paymentMode in ['simulated_card', 'simulated_credits']
+        && (!('notes' in d) || (d.notes is string && d.notes.size() <= 300))
+        && d.verificationHash is string && d.verificationHash.size() >= 8 && d.verificationHash.size() <= 128
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidService(d) {
+      return d.keys().hasAll(['id', 'title', 'category', 'durationMinutes', 'priceCents', 'specialist', 'summary', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['id', 'title', 'category', 'durationMinutes', 'priceCents', 'specialist', 'summary', 'createdAt', 'updatedAt'])
+        && isValidId(d.id)
+        && d.title is string && d.title.size() >= 2 && d.title.size() <= 100
+        && d.category in ['Strategy', 'Wellness', 'Architecture', 'Security']
+        && d.durationMinutes is int && d.durationMinutes >= 15 && d.durationMinutes <= 360
+        && d.priceCents is int && d.priceCents >= 100 && d.priceCents <= 5000000
+        && d.specialist is string && d.specialist.size() >= 2 && d.specialist.size() <= 80
+        && d.summary is string && d.summary.size() >= 4 && d.summary.size() <= 400
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidBooking(d) {
+      return d.keys().hasAll(['ownerId', 'serviceId', 'serviceTitle', 'specialist', 'slotDate', 'slotTime', 'priceCents', 'status', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['ownerId', 'serviceId', 'serviceTitle', 'specialist', 'slotDate', 'slotTime', 'priceCents', 'status', 'notes', 'createdAt', 'updatedAt'])
+        && isValidId(d.ownerId)
+        && isValidId(d.serviceId)
+        && d.serviceTitle is string && d.serviceTitle.size() >= 2 && d.serviceTitle.size() <= 100
+        && d.specialist is string && d.specialist.size() >= 2 && d.specialist.size() <= 80
+        && d.slotDate is string && d.slotDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && d.slotTime is string && d.slotTime.matches('^[0-9]{2}:[0-9]{2}$')
+        && d.priceCents is int && d.priceCents >= 100
+        && d.status in ['confirmed', 'rescheduled', 'completed', 'cancelled']
+        && (!('notes' in d) || (d.notes is string && d.notes.size() <= 300))
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidCourse(d) {
+      return d.keys().hasAll(['id', 'title', 'track', 'level', 'instructor', 'lessonCount', 'durationHours', 'summary', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['id', 'title', 'track', 'level', 'instructor', 'lessonCount', 'durationHours', 'summary', 'createdAt', 'updatedAt'])
+        && isValidId(d.id)
+        && d.title is string && d.title.size() >= 2 && d.title.size() <= 120
+        && d.track in ['Security', 'Systems', 'Design', 'Quantum']
+        && d.level in ['Foundation', 'Intermediate', 'Advanced']
+        && d.instructor is string && d.instructor.size() >= 2 && d.instructor.size() <= 80
+        && d.lessonCount is int && d.lessonCount >= 1 && d.lessonCount <= 200
+        && d.durationHours is int && d.durationHours >= 1 && d.durationHours <= 500
+        && d.summary is string && d.summary.size() >= 4 && d.summary.size() <= 400
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidEnrollment(d) {
+      return d.keys().hasAll(['ownerId', 'courseId', 'courseTitle', 'completedLessons', 'totalLessons', 'status', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['ownerId', 'courseId', 'courseTitle', 'completedLessons', 'totalLessons', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(d.ownerId)
+        && isValidId(d.courseId)
+        && d.courseTitle is string && d.courseTitle.size() >= 2 && d.courseTitle.size() <= 120
+        && d.completedLessons is int && d.completedLessons >= 0 && d.completedLessons <= d.totalLessons
+        && d.totalLessons is int && d.totalLessons >= 1 && d.totalLessons <= 200
+        && d.status in ['active', 'completed']
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidJob(d) {
+      return d.keys().hasAll(['id', 'title', 'department', 'location', 'workMode', 'salaryRange', 'summary', 'status', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['id', 'title', 'department', 'location', 'workMode', 'salaryRange', 'summary', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(d.id)
+        && d.title is string && d.title.size() >= 2 && d.title.size() <= 120
+        && d.department in ['Security', 'Engineering', 'Design', 'Operations']
+        && d.location is string && d.location.size() >= 2 && d.location.size() <= 80
+        && d.workMode in ['Remote', 'Hybrid', 'Onsite']
+        && d.salaryRange is string && d.salaryRange.size() >= 2 && d.salaryRange.size() <= 60
+        && d.summary is string && d.summary.size() >= 4 && d.summary.size() <= 500
+        && d.status in ['open', 'closed']
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidApplication(d) {
+      return d.keys().hasAll(['ownerId', 'jobId', 'jobTitle', 'candidateName', 'cvObjectKey', 'cvMimeType', 'cvSizeBytes', 'status', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['ownerId', 'jobId', 'jobTitle', 'candidateName', 'coverNote', 'cvObjectKey', 'cvMimeType', 'cvSizeBytes', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(d.ownerId)
+        && isValidId(d.jobId)
+        && d.jobTitle is string && d.jobTitle.size() >= 2 && d.jobTitle.size() <= 120
+        && d.candidateName is string && d.candidateName.size() >= 2 && d.candidateName.size() <= 100
+        && (!('coverNote' in d) || (d.coverNote is string && d.coverNote.size() <= 600))
+        && d.cvObjectKey is string && d.cvObjectKey.size() >= 6 && d.cvObjectKey.size() <= 160 && d.cvObjectKey.matches('^vault/cv/[a-zA-Z0-9_\\-]+\\.pdf$')
+        && d.cvMimeType == 'application/pdf'
+        && d.cvSizeBytes is int && d.cvSizeBytes >= 1 && d.cvSizeBytes <= 2097152
+        && d.status in ['submitted', 'reviewing', 'interview', 'rejected', 'hired']
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidMenuItem(d) {
+      return d.keys().hasAll(['id', 'name', 'course', 'priceCents', 'dietary', 'description', 'available', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['id', 'name', 'course', 'priceCents', 'dietary', 'description', 'available', 'createdAt', 'updatedAt'])
+        && isValidId(d.id)
+        && d.name is string && d.name.size() >= 2 && d.name.size() <= 100
+        && d.course in ['Starters', 'Mains', 'Tasting', 'Desserts', 'Beverages']
+        && d.priceCents is int && d.priceCents >= 100 && d.priceCents <= 1000000
+        && d.dietary in ['Standard', 'Vegan', 'Gluten-Free', 'Pescatarian']
+        && d.description is string && d.description.size() >= 4 && d.description.size() <= 400
+        && d.available is bool
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(d) {
+      return d.keys().hasAll(['actorId', 'app', 'action', 'targetPath', 'severity', 'outcome', 'detail', 'createdAt'])
+        && d.keys().hasOnly(['actorId', 'app', 'action', 'targetPath', 'severity', 'outcome', 'detail', 'createdAt'])
+        && isValidId(d.actorId)
+        && d.app in ['electrova', 'bookify', 'nexora', 'careerly', 'bite', 'suite']
+        && d.action is string && d.action.size() >= 2 && d.action.size() <= 80
+        && d.targetPath is string && d.targetPath.size() <= 160
+        && d.severity in ['info', 'warning', 'critical']
+        && d.outcome in ['allowed', 'denied']
+        && d.detail is string && d.detail.size() <= 260
+        && isValidTimestamp(d.createdAt);
+    }
+
+    // --- Admin RBAC Directory (Client Read-Only for Own Record) ---
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // --- Users & Isolated PII ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().role == 'customer'
+        && isValidTimestamp(incoming().createdAt)
+        && isValidTimestamp(incoming().updatedAt);
+      allow update: if isValidId(userId) && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && isValidTimestamp(incoming().updatedAt)
+        && (
+          (isOwner(userId) && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])) ||
+          isAdmin()
+        );
+      allow delete: if isAdmin();
+
+      match /private/{docId} {
+        allow get, list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create, update: if isValidId(userId) && isValidId(docId)
+          && (isOwner(userId) || isAdmin())
+          && isValidPrivateInfo(incoming())
+          && incoming().uid == userId
+          && isValidTimestamp(incoming().updatedAt);
+        allow delete: if isAdmin();
+      }
+    }
+
+    // --- Public Catalogs (Admin-Only Writes) ---
+    match /electrova_products/{productId} {
+      allow get: if isValidId(productId);
+      allow list: if true;
+      allow create: if isValidId(productId) && isAdmin() && isValidProduct(incoming()) && incoming().id == productId && isValidTimestamp(incoming().createdAt) && isValidTimestamp(incoming().updatedAt);
+      allow update: if isValidId(productId) && isAdmin() && isValidProduct(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && isValidTimestamp(incoming().updatedAt);
+      allow delete: if isValidId(productId) && isAdmin();
+    }
+
+    match /bookify_services/{serviceId} {
+      allow get: if isValidId(serviceId);
+      allow list: if true;
+      allow create: if isValidId(serviceId) && isAdmin() && isValidService(incoming()) && incoming().id == serviceId && isValidTimestamp(incoming().createdAt) && isValidTimestamp(incoming().updatedAt);
+      allow update: if isValidId(serviceId) && isAdmin() && isValidService(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && isValidTimestamp(incoming().updatedAt);
+      allow delete: if isValidId(serviceId) && isAdmin();
+    }
+
+    match /nexora_courses/{courseId} {
+      allow get: if isValidId(courseId);
+      allow list: if true;
+      allow create: if isValidId(courseId) && isAdmin() && isValidCourse(incoming()) && incoming().id == courseId && isValidTimestamp(incoming().createdAt) && isValidTimestamp(incoming().updatedAt);
+      allow update: if isValidId(courseId) && isAdmin() && isValidCourse(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && isValidTimestamp(incoming().updatedAt);
+      allow delete: if isValidId(courseId) && isAdmin();
+    }
+
+    match /careerly_jobs/{jobId} {
+      allow get: if isValidId(jobId);
+      allow list: if true;
+      allow create: if isValidId(jobId) && isAdmin() && isValidJob(incoming()) && incoming().id == jobId && isValidTimestamp(incoming().createdAt) && isValidTimestamp(incoming().updatedAt);
+      allow update: if isValidId(jobId) && isAdmin() && isValidJob(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && isValidTimestamp(incoming().updatedAt);
+      allow delete: if isValidId(jobId) && isAdmin();
+    }
+
+    match /bite_menu/{itemId} {
+      allow get: if isValidId(itemId);
+      allow list: if true;
+      allow create: if isValidId(itemId) && isAdmin() && isValidMenuItem(incoming()) && incoming().id == itemId && isValidTimestamp(incoming().createdAt) && isValidTimestamp(incoming().updatedAt);
+      allow update: if isValidId(itemId) && isAdmin() && isValidMenuItem(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && isValidTimestamp(incoming().updatedAt);
+      allow delete: if isValidId(itemId) && isAdmin();
+    }
+
+    // --- Owner-Isolated Transactional Records ---
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isValidId(orderId) && isVerified()
+        && isValidOrder(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().status in ['pending', 'confirmed', 'preparing']
+        && isValidTimestamp(incoming().createdAt)
+        && isValidTimestamp(incoming().updatedAt);
+      allow update: if isValidId(orderId) && isValidOrder(incoming())
+        && isVerified()
+        && incoming().ownerId == existing().ownerId
+        && incoming().app == existing().app
+        && incoming().subtotalCents == existing().subtotalCents
+        && incoming().taxCents == existing().taxCents
+        && incoming().shippingCents == existing().shippingCents
+        && incoming().totalCents == existing().totalCents
+        && incoming().verificationHash == existing().verificationHash
+        && incoming().createdAt == existing().createdAt
+        && isValidTimestamp(incoming().updatedAt)
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+          (existing().ownerId == request.auth.uid
+            && !(existing().status in ['delivered', 'cancelled'])
+            && incoming().status == 'cancelled'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+        );
+      allow delete: if isAdmin();
+    }
+
+    match /bookings/{bookingId} {
+      allow get: if isValidId(bookingId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isValidId(bookingId) && isVerified()
+        && isValidBooking(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().status == 'confirmed'
+        && isValidTimestamp(incoming().createdAt)
+        && isValidTimestamp(incoming().updatedAt);
+      allow update: if isValidId(bookingId) && isValidBooking(incoming())
+        && isVerified()
+        && incoming().ownerId == existing().ownerId
+        && incoming().serviceId == existing().serviceId
+        && incoming().priceCents == existing().priceCents
+        && incoming().createdAt == existing().createdAt
+        && isValidTimestamp(incoming().updatedAt)
+        && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid
+            && !(existing().status in ['completed', 'cancelled'])
+            && incoming().status in ['rescheduled', 'cancelled']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'slotDate', 'slotTime', 'updatedAt']))
+        );
+      allow delete: if isAdmin();
+    }
+
+    match /enrollments/{enrollmentId} {
+      allow get: if isValidId(enrollmentId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isValidId(enrollmentId) && isVerified()
+        && isValidEnrollment(incoming())
+        && incoming().ownerId == request.auth.uid
+        && isValidTimestamp(incoming().createdAt)
+        && isValidTimestamp(incoming().updatedAt);
+      allow update: if isValidId(enrollmentId) && isValidEnrollment(incoming())
+        && isVerified()
+        && incoming().ownerId == existing().ownerId
+        && incoming().courseId == existing().courseId
+        && incoming().totalLessons == existing().totalLessons
+        && incoming().createdAt == existing().createdAt
+        && isValidTimestamp(incoming().updatedAt)
+        && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['completedLessons', 'status', 'updatedAt']))
+        );
+      allow delete: if isAdmin();
+    }
+
+    match /applications/{applicationId} {
+      allow get: if isValidId(applicationId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isValidId(applicationId) && isVerified()
+        && isValidApplication(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().status == 'submitted'
+        && isValidTimestamp(incoming().createdAt)
+        && isValidTimestamp(incoming().updatedAt);
+      allow update: if isValidId(applicationId) && isValidApplication(incoming())
+        && isAdmin()
+        && incoming().ownerId == existing().ownerId
+        && incoming().jobId == existing().jobId
+        && incoming().cvObjectKey == existing().cvObjectKey
+        && incoming().createdAt == existing().createdAt
+        && isValidTimestamp(incoming().updatedAt)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isAdmin();
+    }
+
+    // --- Append-Only Audit Logs ---
+    match /audit_logs/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(logId) && isVerified()
+        && isValidAuditLog(incoming())
+        && incoming().actorId == request.auth.uid;
+      allow update, delete: if false;
+    }
+  }
+}

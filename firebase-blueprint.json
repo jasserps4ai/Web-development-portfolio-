@@ -1,0 +1,277 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public-safe user profile metadata; PII is isolated in privateInfo subdocument and RBAC roles are read from admins/roles collections.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "role": { "type": "string", "enum": ["customer", "staff", "admin"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII record accessible strictly to the owning user or verified administrator.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "address": { "type": "string", "maxLength": 240 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Server-controlled privilege directory. Client writes are strictly denied.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["admin", "staff"] },
+        "grantedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "role", "createdAt"]
+    },
+    "CatalogProduct": {
+      "title": "CatalogProduct",
+      "description": "ELECTROVA hardware product item. Only admins can create, update, or delete.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "category": { "type": "string", "enum": ["Compute", "Optics", "Audio", "Power", "Wearables"] },
+        "priceCents": { "type": "integer" },
+        "stock": { "type": "integer" },
+        "summary": { "type": "string", "minLength": 4, "maxLength": 400 },
+        "specs": { "type": "array" },
+        "imageUrl": { "type": "string", "maxLength": 300 },
+        "featured": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "category", "priceCents", "stock", "summary", "featured", "createdAt", "updatedAt"]
+    },
+    "OrderRecord": {
+      "title": "OrderRecord",
+      "description": "Unified order document for ELECTROVA and BITE with server-verified pricing totals.",
+      "type": "object",
+      "properties": {
+        "app": { "type": "string", "enum": ["electrova", "bite"] },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "itemCount": { "type": "integer" },
+        "itemsSummary": { "type": "string", "minLength": 2, "maxLength": 600 },
+        "subtotalCents": { "type": "integer" },
+        "taxCents": { "type": "integer" },
+        "shippingCents": { "type": "integer" },
+        "totalCents": { "type": "integer" },
+        "status": { "type": "string", "enum": ["pending", "confirmed", "preparing", "shipped", "delivered", "cancelled"] },
+        "paymentMode": { "type": "string", "enum": ["simulated_card", "simulated_credits"] },
+        "notes": { "type": "string", "maxLength": 300 },
+        "verificationHash": { "type": "string", "minLength": 8, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["app", "ownerId", "itemCount", "itemsSummary", "subtotalCents", "taxCents", "shippingCents", "totalCents", "status", "paymentMode", "verificationHash", "createdAt", "updatedAt"]
+    },
+    "BookingService": {
+      "title": "BookingService",
+      "description": "BOOKIFY consultation or wellness service catalog record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "category": { "type": "string", "enum": ["Strategy", "Wellness", "Architecture", "Security"] },
+        "durationMinutes": { "type": "integer" },
+        "priceCents": { "type": "integer" },
+        "specialist": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "summary": { "type": "string", "minLength": 4, "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "category", "durationMinutes", "priceCents", "specialist", "summary", "createdAt", "updatedAt"]
+    },
+    "BookingRecord": {
+      "title": "BookingRecord",
+      "description": "BOOKIFY customer reservation record.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "serviceId": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "serviceTitle": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "specialist": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "slotDate": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "slotTime": { "type": "string", "pattern": "^[0-9]{2}:[0-9]{2}$" },
+        "priceCents": { "type": "integer" },
+        "status": { "type": "string", "enum": ["confirmed", "rescheduled", "completed", "cancelled"] },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "serviceId", "serviceTitle", "specialist", "slotDate", "slotTime", "priceCents", "status", "createdAt", "updatedAt"]
+    },
+    "CourseRecord": {
+      "title": "CourseRecord",
+      "description": "NEXORA curriculum course item.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "track": { "type": "string", "enum": ["Security", "Systems", "Design", "Quantum"] },
+        "level": { "type": "string", "enum": ["Foundation", "Intermediate", "Advanced"] },
+        "instructor": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "lessonCount": { "type": "integer" },
+        "durationHours": { "type": "integer" },
+        "summary": { "type": "string", "minLength": 4, "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "track", "level", "instructor", "lessonCount", "durationHours", "summary", "createdAt", "updatedAt"]
+    },
+    "EnrollmentRecord": {
+      "title": "EnrollmentRecord",
+      "description": "NEXORA learner progress enrollment scoped to owning user.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "courseTitle": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "completedLessons": { "type": "integer" },
+        "totalLessons": { "type": "integer" },
+        "status": { "type": "string", "enum": ["active", "completed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "courseId", "courseTitle", "completedLessons", "totalLessons", "status", "createdAt", "updatedAt"]
+    },
+    "JobListing": {
+      "title": "JobListing",
+      "description": "CAREERLY open position record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "department": { "type": "string", "enum": ["Security", "Engineering", "Design", "Operations"] },
+        "location": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "workMode": { "type": "string", "enum": ["Remote", "Hybrid", "Onsite"] },
+        "salaryRange": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "summary": { "type": "string", "minLength": 4, "maxLength": 500 },
+        "status": { "type": "string", "enum": ["open", "closed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "department", "location", "workMode", "salaryRange", "summary", "status", "createdAt", "updatedAt"]
+    },
+    "JobApplication": {
+      "title": "JobApplication",
+      "description": "CAREERLY candidate application containing private CV metadata reference.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "jobId": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "jobTitle": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "candidateName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "coverNote": { "type": "string", "maxLength": 600 },
+        "cvObjectKey": { "type": "string", "minLength": 6, "maxLength": 160 },
+        "cvMimeType": { "type": "string", "enum": ["application/pdf"] },
+        "cvSizeBytes": { "type": "integer" },
+        "status": { "type": "string", "enum": ["submitted", "reviewing", "interview", "rejected", "hired"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "jobId", "jobTitle", "candidateName", "cvObjectKey", "cvMimeType", "cvSizeBytes", "status", "createdAt", "updatedAt"]
+    },
+    "MenuItem": {
+      "title": "MenuItem",
+      "description": "BITE restaurant menu item catalog record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "course": { "type": "string", "enum": ["Starters", "Mains", "Tasting", "Desserts", "Beverages"] },
+        "priceCents": { "type": "integer" },
+        "dietary": { "type": "string", "enum": ["Standard", "Vegan", "Gluten-Free", "Pescatarian"] },
+        "description": { "type": "string", "minLength": 4, "maxLength": 400 },
+        "available": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "course", "priceCents", "dietary", "description", "available", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Append-only security and administrative audit log (no updates or deletes allowed).",
+      "type": "object",
+      "properties": {
+        "actorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "app": { "type": "string", "enum": ["electrova", "bookify", "nexora", "careerly", "bite", "suite"] },
+        "action": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "targetPath": { "type": "string", "maxLength": 160 },
+        "severity": { "type": "string", "enum": ["info", "warning", "critical"] },
+        "outcome": { "type": "string", "enum": ["allowed", "denied"] },
+        "detail": { "type": "string", "maxLength": 260 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorId", "app", "action", "targetPath", "severity", "outcome", "detail", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Public-safe user profile documents with immutable uid and protected role."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Isolated PII subcollection readable and writable only by owner or verified admin."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Server-managed RBAC directory; read-only from client SDK."
+    },
+    "/electrova_products/{productId}": {
+      "schema": { "$ref": "#/entities/CatalogProduct" },
+      "description": "ELECTROVA hardware catalog."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/OrderRecord" },
+      "description": "Shared ELECTROVA and BITE order records with owner isolation."
+    },
+    "/bookify_services/{serviceId}": {
+      "schema": { "$ref": "#/entities/BookingService" },
+      "description": "BOOKIFY consultation and wellness services."
+    },
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/BookingRecord" },
+      "description": "BOOKIFY user reservations."
+    },
+    "/nexora_courses/{courseId}": {
+      "schema": { "$ref": "#/entities/CourseRecord" },
+      "description": "NEXORA learning curriculum catalog."
+    },
+    "/enrollments/{enrollmentId}": {
+      "schema": { "$ref": "#/entities/EnrollmentRecord" },
+      "description": "NEXORA user course enrollments and progress."
+    },
+    "/careerly_jobs/{jobId}": {
+      "schema": { "$ref": "#/entities/JobListing" },
+      "description": "CAREERLY open roles."
+    },
+    "/applications/{applicationId}": {
+      "schema": { "$ref": "#/entities/JobApplication" },
+      "description": "CAREERLY job applications and private CV reference metadata."
+    },
+    "/bite_menu/{itemId}": {
+      "schema": { "$ref": "#/entities/MenuItem" },
+      "description": "BITE restaurant menu catalog."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Append-only security audit trail; readable only by admins, never updatable or deletable."
+    }
+  }
+}

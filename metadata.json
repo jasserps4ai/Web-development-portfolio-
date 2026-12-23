@@ -1,0 +1,6 @@
+{
+  "name": "Aetherium Suite",
+  "description": "Five futuristic, security-first full-stack portfolio applications (ELECTROVA, BOOKIFY, NEXORA, CAREERLY, BITE) built with React, TypeScript, Express, Firebase Authentication, and hardened Cloud Firestore rules.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
